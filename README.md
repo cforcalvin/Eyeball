@@ -21,7 +21,7 @@ Add a screenshot at `docs/screenshot.png` before publishing to GitHub.
 ## Build and run
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/cforcalvin/Eyeball.git
 cd Eyeball
 swift build
 swift run Eyeball
