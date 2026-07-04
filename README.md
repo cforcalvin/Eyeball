@@ -1,0 +1,70 @@
+# Eyeball
+
+A native macOS disk space visualizer with an interactive sunburst chart. See what's using space on your Mac, drill into folders, and open files in Finder or Quick Look.
+
+Add a screenshot at `docs/screenshot.png` before publishing to GitHub.
+
+## Features
+
+- Scan home folders, Desktop, Documents, Downloads, and mounted volumes
+- Interactive sunburst chart with hover tooltips and drill-down navigation
+- Sorted file list with size and percentage of parent folder
+- Breadcrumb navigation with back/forward history
+- Reveal in Finder and Quick Look for selected items
+- Graceful handling of permission-restricted paths with Full Disk Access guidance
+
+## Requirements
+
+- macOS 14 (Sonoma) or later
+- Xcode 15+ or Swift 6.0+ toolchain
+
+## Build and run
+
+```bash
+git clone <your-repo-url>
+cd Eyeball
+swift build
+swift run Eyeball
+```
+
+Run the test suite:
+
+```bash
+swift test
+```
+
+Validation status: see [docs/VALIDATION.md](docs/VALIDATION.md) (12 automated tests passing).
+
+### Local `.app` bundle
+
+For daily use outside the terminal:
+
+```bash
+./scripts/build-app.sh
+open dist/Eyeball.app
+```
+
+The script builds a release binary, wraps it in `Eyeball.app`, and ad-hoc signs it for local launch.
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
+|----------|--------|
+| `Cmd+[` | Back |
+| `Cmd+]` | Forward |
+| `Cmd+Up` | Go to parent folder |
+| `Cmd+R` | Rescan current location |
+| `Space` | Quick Look selected item |
+
+## Full Disk Access
+
+Some protected system paths may be skipped during scans. Eyeball continues with accessible folders and shows a banner when items are skipped. To scan protected locations, grant **Full Disk Access** in System Settings → Privacy & Security → Full Disk Access.
+
+## Architecture
+
+- **EyeballCore** — filesystem scanning, tree model, sunburst layout math
+- **Eyeball** — SwiftUI app shell, views, Finder/Quick Look integration
+
+## License
+
+MIT — see [LICENSE](LICENSE).
