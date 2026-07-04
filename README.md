@@ -46,6 +46,30 @@ open dist/Eyeball.app
 
 The script builds a release binary, wraps it in `Eyeball.app`, and ad-hoc signs it for local launch.
 
+### Signed release (Developer ID + notarization)
+
+For a distributable build that opens without Gatekeeper warnings:
+
+1. Install a **Developer ID Application** certificate (Xcode → Settings → Accounts → Manage Certificates).
+2. Store notarization credentials once:
+
+```bash
+xcrun notarytool store-credentials "Eyeball-notary" \
+  --apple-id "YOUR_APPLE_ID" \
+  --team-id "GSLU4J8LYR" \
+  --password "YOUR_APP_SPECIFIC_PASSWORD"
+```
+
+Create the app-specific password at [appleid.apple.com](https://appleid.apple.com/account/manage) → Sign-In and Security → App-Specific Passwords.
+
+3. Build, sign, notarize, and zip:
+
+```bash
+./scripts/release-app.sh
+```
+
+Output: `dist/Eyeball-1.0.0-macos.zip`
+
 ## Keyboard shortcuts
 
 | Shortcut | Action |

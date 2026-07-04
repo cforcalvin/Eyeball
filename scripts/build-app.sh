@@ -60,5 +60,12 @@ cat > "$APP/Contents/Info.plist" <<'EOF'
 </plist>
 EOF
 
-codesign --force --deep --sign - "$APP"
+SIGNING_IDENTITY="${DEVELOPER_ID_SIGNING_IDENTITY:--}"
+
+if [ "$SIGNING_IDENTITY" = "-" ]; then
+    codesign --force --deep --sign - "$APP"
+else
+    echo "Developer ID signing will be completed by release-app.sh"
+fi
+
 echo "Built $APP"
