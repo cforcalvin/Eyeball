@@ -17,17 +17,22 @@ enum ScanState: Equatable {
 final class ScanViewModel {
     var scanRoot: DiskNode?
     var viewRoot: DiskNode?
-    var selection: DiskNode?
+    var selectedIDs: Set<UUID> = []
+    /// Shared hover target between the sunburst and file list.
+    var hoveredID: UUID?
     var scanState: ScanState = .idle
     var progress = ScanProgress()
     var skippedCount = 0
     var currentTarget: ScanTarget?
     var showVolumePicker = true
+    var showTrashConfirmation = false
+    var trashErrorMessage: String?
 
     private var backStack: [DiskNode] = []
     private var forwardStack: [DiskNode] = []
     private var scanTask: Task<Void, Never>?
     private var scanGeneration: UInt = 0
+    private var isTrashing = false
 
     var canGoBack: Bool { !backStack.isEmpty }
     var canGoForward: Bool { !forwardStack.isEmpty }
@@ -49,6 +54,43 @@ final class ScanViewModel {
         viewRoot?.sortedChildren ?? []
     }
 
+    var hasSelection: Bool { !selectedIDs.isEmpty }
+
+    var selectedNodes: [DiskNode] {
+        guard !selectedIDs.isEmpty else { return [] }
+        var found: [DiskNode] = []
+        for item in listItems where selectedIDs.contains(item.id) {
+            found.append(item)
+        }
+        if found.count == selectedIDs.count { return found }
+        // Fall back to scan tree for sunburst-selected nodes not in the current list.
+        if let scanRoot {
+            for id in selectedIDs where !found.contains(where: { $0.id == id }) {
+                if let node = findNode(id: id, in: scanRoot) {
+                    found.append(node)
+                }
+            }
+        }
+        return found
+    }
+
+    var selectedTotalSize: Int64 {
+        selectedNodes.reduce(0) { $0 + $1.size }
+    }
+
+    /// Nodes that can safely be moved to the Trash (excludes synthetic "other" buckets and the scan root).
+    var trashableSelection: [DiskNode] {
+        guard let scanRoot else { return [] }
+        return selectedNodes.filter { node in
+            !node.path.hasSuffix(SunburstLayout.otherPathSuffix)
+                && node.path != scanRoot.path
+        }
+    }
+
+    var canTrashSelection: Bool {
+        !trashableSelection.isEmpty && !isTrashing
+    }
+
     func startScan(target: ScanTarget) {
         stopScanTask()
         let preserveDisplay = scanRoot != nil && currentTarget?.path == target.path
@@ -64,7 +106,7 @@ final class ScanViewModel {
             skippedCount = 0
             scanRoot = nil
             viewRoot = nil
-            selection = nil
+            selectedIDs = []
             backStack.removeAll()
             forwardStack.removeAll()
         }
@@ -105,7 +147,16 @@ final class ScanViewModel {
     }
 
     func select(_ node: DiskNode) {
-        selection = node
+        selectedIDs = [node.id]
+    }
+
+    func clearSelection() {
+        selectedIDs = []
+        hoveredID = nil
+    }
+
+    func setHovered(_ id: UUID?) {
+        hoveredID = id
     }
 
     func drillInto(_ node: DiskNode) {
@@ -115,12 +166,13 @@ final class ScanViewModel {
         backStack.append(viewRoot)
         forwardStack.removeAll()
         self.viewRoot = node
-        selection = node
+        selectedIDs = []
+        hoveredID = nil
     }
 
     func openSelection() {
-        guard let selection, selection.isDirectory else { return }
-        drillInto(selection)
+        guard let directory = selectedNodes.first(where: { $0.isDirectory }) else { return }
+        drillInto(directory)
     }
 
     func goUp() {
@@ -136,7 +188,8 @@ final class ScanViewModel {
             forwardStack.append(current)
         }
         viewRoot = previous
-        selection = previous
+        selectedIDs = []
+        hoveredID = nil
     }
 
     func goForward() {
@@ -145,20 +198,23 @@ final class ScanViewModel {
             backStack.append(current)
         }
         viewRoot = next
-        selection = next
+        selectedIDs = []
+        hoveredID = nil
     }
 
     func navigateTo(_ node: DiskNode) {
         guard let viewRoot else {
             self.viewRoot = node
-            selection = node
+            selectedIDs = []
+            hoveredID = nil
             return
         }
         if node.path == viewRoot.path { return }
         backStack.append(viewRoot)
         forwardStack.removeAll()
         self.viewRoot = node
-        selection = node
+        selectedIDs = []
+        hoveredID = nil
     }
 
     func openVolumePicker() {
@@ -166,13 +222,37 @@ final class ScanViewModel {
     }
 
     func quickLookSelection() {
-        guard let selection else { return }
-        FinderService.quickLook(selection)
+        guard let node = selectedNodes.first else { return }
+        FinderService.quickLook(node)
     }
 
     func revealSelectionInFinder() {
-        guard let selection else { return }
-        FinderService.revealInFinder(selection)
+        let nodes = selectedNodes
+        guard !nodes.isEmpty else { return }
+        FinderService.revealInFinder(nodes)
+    }
+
+    func requestTrashSelection() {
+        guard canTrashSelection else { return }
+        showTrashConfirmation = true
+    }
+
+    func confirmTrashSelection() async {
+        let nodes = trashableSelection
+        guard !nodes.isEmpty, !isTrashing else { return }
+        showTrashConfirmation = false
+        isTrashing = true
+        defer { isTrashing = false }
+
+        do {
+            let recycled = try await FinderService.moveToTrash(nodes)
+            let pathsToPrune = recycled.isEmpty
+                ? Set(nodes.map(\.path))
+                : Set(recycled.map(\.path))
+            applyRemoval(of: pathsToPrune)
+        } catch {
+            trashErrorMessage = error.localizedDescription
+        }
     }
 
     func branchHue(for node: DiskNode) -> Double {
@@ -181,6 +261,56 @@ final class ScanViewModel {
         let siblings = viewRoot.sortedChildren
         guard let index = siblings.firstIndex(where: { $0.id == topLevel.id }) else { return 0 }
         return Double(index) / Double(max(siblings.count, 1))
+    }
+
+    private func applyRemoval(of paths: Set<String>) {
+        guard let root = scanRoot, !paths.isEmpty else { return }
+        guard let newRoot = root.removing(paths: paths) else {
+            // Entire scan root was removed — reset.
+            scanRoot = nil
+            viewRoot = nil
+            selectedIDs = []
+            backStack.removeAll()
+            forwardStack.removeAll()
+            scanState = .idle
+            showVolumePicker = true
+            return
+        }
+
+        scanRoot = newRoot
+
+        if let current = viewRoot {
+            viewRoot = resolveExisting(path: current.path, in: newRoot)
+                ?? nearestAncestor(of: current.path, in: newRoot)
+                ?? newRoot
+        }
+
+        backStack = backStack.compactMap { resolveExisting(path: $0.path, in: newRoot) }
+        forwardStack = forwardStack.compactMap { resolveExisting(path: $0.path, in: newRoot) }
+        selectedIDs = []
+    }
+
+    private func resolveExisting(path: String, in root: DiskNode) -> DiskNode? {
+        root.node(at: path)
+    }
+
+    private func nearestAncestor(of path: String, in root: DiskNode) -> DiskNode? {
+        var url = URL(fileURLWithPath: path)
+        while true {
+            let parent = url.deletingLastPathComponent()
+            if parent.path == url.path { break }
+            if let node = root.node(at: parent.path) { return node }
+            url = parent
+        }
+        return nil
+    }
+
+    private func findNode(id: UUID, in root: DiskNode) -> DiskNode? {
+        if root.id == id { return root }
+        for child in root.children {
+            if let found = findNode(id: id, in: child) { return found }
+        }
+        return nil
     }
 
     private func handleScanEvent(_ event: ScanEvent, generation: UInt) {
@@ -195,7 +325,7 @@ final class ScanViewModel {
             guard scanState == .scanning else { return }
             scanRoot = root
             viewRoot = root
-            selection = root
+            selectedIDs = []
             skippedCount = skipped
             scanState = .completed
         case .cancelled:

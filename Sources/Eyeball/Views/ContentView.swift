@@ -56,6 +56,29 @@ struct ContentView: View {
         )) {
             VolumePickerView(viewModel: viewModel)
         }
+        .confirmationDialog(
+            trashConfirmationTitle,
+            isPresented: $viewModel.showTrashConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Move to Trash", role: .destructive) {
+                Task { await viewModel.confirmTrashSelection() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(trashConfirmationMessage)
+        }
+        .alert(
+            "Couldn't Move to Trash",
+            isPresented: Binding(
+                get: { viewModel.trashErrorMessage != nil },
+                set: { if !$0 { viewModel.trashErrorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) { viewModel.trashErrorMessage = nil }
+        } message: {
+            Text(viewModel.trashErrorMessage ?? "")
+        }
         .onAppear {
             if viewModel.scanState == .idle {
                 viewModel.showVolumePicker = true
@@ -63,6 +86,19 @@ struct ContentView: View {
         }
         .background(keyboardShortcuts)
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private var trashConfirmationTitle: String {
+        let count = viewModel.trashableSelection.count
+        let itemWord = count == 1 ? "item" : "items"
+        return "Move \(count) \(itemWord) to the Trash?"
+    }
+
+    private var trashConfirmationMessage: String {
+        let size = ByteFormatter.format(
+            viewModel.trashableSelection.reduce(0) { $0 + $1.size }
+        )
+        return "This frees about \(size). You can recover items from the Trash later."
     }
 
     private var keyboardShortcuts: some View {
@@ -84,6 +120,9 @@ struct ContentView: View {
                 .hidden()
             Button("") { viewModel.openSelection() }
                 .keyboardShortcut(.return, modifiers: [])
+                .hidden()
+            Button("") { viewModel.requestTrashSelection() }
+                .keyboardShortcut(.delete, modifiers: .command)
                 .hidden()
         }
     }

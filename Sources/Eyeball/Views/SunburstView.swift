@@ -19,9 +19,12 @@ struct SunburstView: View {
                 Canvas { context, canvasSize in
                     let origin = CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
                     for segment in segments {
-                        let isHovered = hoveredSegment?.nodeID == segment.nodeID
-                        let isSelected = viewModel.selection?.id == segment.nodeID
-                        let opacity = hoverOpacity(for: segment, hovered: hoveredSegment, selected: viewModel.selection)
+                        let isSelected = viewModel.selectedIDs.contains(segment.nodeID)
+                        let opacity = hoverOpacity(
+                            for: segment,
+                            hoveredID: viewModel.hoveredID,
+                            selectedIDs: viewModel.selectedIDs
+                        )
 
                         var path = Path()
                         path.addArc(
@@ -52,22 +55,21 @@ struct SunburstView: View {
                             with: .color(Color(nsColor: .windowBackgroundColor).opacity(0.85)),
                             lineWidth: 0.75
                         )
-
-                        if isHovered || isSelected {
-                            context.stroke(path, with: .color(.white.opacity(0.9)), lineWidth: isSelected ? 2 : 1.5)
-                        }
                     }
                 }
                 .onContinuousHover { phase in
                     switch phase {
                     case .active(let location):
-                        hoveredSegment = SunburstLayout.hitTest(
+                        let hit = SunburstLayout.hitTest(
                             segments: segments,
                             point: (x: location.x, y: location.y),
                             center: (x: Double(center.x), y: Double(center.y))
                         )
+                        hoveredSegment = hit
+                        viewModel.setHovered(hit?.nodeID)
                     case .ended:
                         hoveredSegment = nil
+                        viewModel.setHovered(nil)
                     }
                 }
                 .gesture(
@@ -87,13 +89,56 @@ struct SunburstView: View {
 
                 if let hovered = hoveredSegment {
                     tooltip(for: hovered)
-                        .position(x: center.x, y: 24)
+                        .position(
+                            x: center.x,
+                            y: viewModel.hasSelection ? 56 : 24
+                        )
                 }
             }
+            .overlay(alignment: .top) {
+                if viewModel.hasSelection {
+                    selectionOverlay
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .animation(.easeInOut(duration: 0.22), value: viewModel.hasSelection)
             .onAppear { chartSize = size }
             .onChange(of: size) { _, newSize in chartSize = newSize }
         }
         .padding()
+    }
+
+    private var selectionOverlay: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(.secondary)
+            Text(selectionSummary)
+                .font(.subheadline)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            Button("Clear") {
+                viewModel.clearSelection()
+            }
+            .buttonStyle(.borderless)
+            Button(role: .destructive) {
+                viewModel.requestTrashSelection()
+            } label: {
+                Label("Trash", systemImage: "trash")
+            }
+            .disabled(!viewModel.canTrashSelection)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+    }
+
+    private var selectionSummary: String {
+        let count = viewModel.selectedNodes.count
+        let size = ByteFormatter.format(viewModel.selectedTotalSize)
+        let itemWord = count == 1 ? "item" : "items"
+        return "\(count) \(itemWord) · \(size)"
     }
 
     @ViewBuilder
@@ -154,7 +199,10 @@ struct SunburstView: View {
             segments: segments,
             point: (x: location.x, y: location.y),
             center: (x: Double(center.x), y: Double(center.y))
-        ) else { return }
+        ) else {
+            viewModel.clearSelection()
+            return
+        }
 
         let node = DiskNode(
             path: segment.path,
@@ -173,10 +221,10 @@ struct SunburstView: View {
         }
     }
 
-    private func hoverOpacity(for segment: SunburstSegment, hovered: SunburstSegment?, selected: DiskNode?) -> Double {
-        guard hovered != nil || selected != nil else { return 1 }
-        if hovered?.nodeID == segment.nodeID { return 1 }
-        if selected?.id == segment.nodeID { return 1 }
+    private func hoverOpacity(for segment: SunburstSegment, hoveredID: UUID?, selectedIDs: Set<UUID>) -> Double {
+        guard hoveredID != nil || !selectedIDs.isEmpty else { return 1 }
+        if hoveredID == segment.nodeID { return 1 }
+        if selectedIDs.contains(segment.nodeID) { return 1 }
         return 0.35
     }
 

@@ -37,10 +37,37 @@ enum FinderService {
         NSWorkspace.shared.selectFile(node.path, inFileViewerRootedAtPath: "")
     }
 
+    static func revealInFinder(_ nodes: [DiskNode]) {
+        guard !nodes.isEmpty else { return }
+        if nodes.count == 1 {
+            revealInFinder(nodes[0])
+            return
+        }
+        let urls = nodes.map { URL(fileURLWithPath: $0.path) }
+        NSWorkspace.shared.activateFileViewerSelecting(urls)
+    }
+
     @MainActor
     static func quickLook(_ node: DiskNode) {
         let url = URL(fileURLWithPath: node.path)
         guard FileManager.default.fileExists(atPath: node.path) else { return }
         QuickLookCoordinator.shared.show(url)
+    }
+
+    /// Moves items to the Trash. Returns successfully trashed original URLs.
+    @MainActor
+    static func moveToTrash(_ nodes: [DiskNode]) async throws -> [URL] {
+        let urls = nodes.map { URL(fileURLWithPath: $0.path) }
+        guard !urls.isEmpty else { return [] }
+
+        return try await withCheckedThrowingContinuation { continuation in
+            NSWorkspace.shared.recycle(urls) { recycled, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: Array(recycled.keys))
+                }
+            }
+        }
     }
 }

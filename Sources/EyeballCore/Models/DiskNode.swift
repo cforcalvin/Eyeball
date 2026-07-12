@@ -72,4 +72,24 @@ public struct DiskNode: Identifiable, Hashable, Sendable {
         guard parent.size > 0 else { return 0 }
         return Double(size) / Double(parent.size) * 100
     }
+
+    /// Returns a copy of this subtree with `paths` (and their descendants) removed.
+    /// Directory sizes are recomputed from remaining children. Returns `nil` if this node itself is removed.
+    public func removing(paths: Set<String>) -> DiskNode? {
+        if paths.contains(path) { return nil }
+        if paths.contains(where: { path.hasPrefix($0 + "/") }) { return nil }
+
+        guard isDirectory else { return self }
+
+        let kept = children.compactMap { $0.removing(paths: paths) }
+        let newSize = kept.reduce(Int64(0)) { $0 + $1.size }
+        return DiskNode(
+            id: id,
+            path: path,
+            name: name,
+            isDirectory: true,
+            size: newSize,
+            children: kept
+        )
+    }
 }

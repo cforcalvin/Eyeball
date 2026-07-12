@@ -5,13 +5,13 @@
 | Check | Result |
 |-------|--------|
 | `swift build` | Pass |
-| `swift test` | Pass (12 tests) |
+| `swift test` | Pass (19 tests) |
 | `./scripts/build-app.sh` | Pass — `dist/Eyeball.app` built and ad-hoc signed |
 
 ### Test coverage
 
 - Byte formatting and percentages
-- DiskNode sort, lookup, breadcrumbs
+- DiskNode sort, lookup, breadcrumbs, path removal / size recompute
 - Sunburst layout angles, hit testing, **Other** bucket for deep trees
 - FileScanner temp-directory scan (nested folders, file sizes)
 - Package/bundle size calculator

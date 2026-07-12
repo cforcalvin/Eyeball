@@ -8,7 +8,9 @@ Add a screenshot at `docs/screenshot.png` before publishing to GitHub.
 
 - Scan home folders, Desktop, Documents, Downloads, and mounted volumes
 - Interactive sunburst chart with hover tooltips and drill-down navigation
-- Sorted file list with size and percentage of parent folder
+- Sorted file list with multi-select, size, and percentage of parent folder
+- Selection total bar showing combined size of selected items
+- Move selected files and folders to the Trash
 - Breadcrumb navigation with back/forward history
 - Reveal in Finder and Quick Look for selected items
 - Graceful handling of permission-restricted paths with Full Disk Access guidance
@@ -33,7 +35,7 @@ Run the test suite:
 swift test
 ```
 
-Validation status: see [docs/VALIDATION.md](docs/VALIDATION.md) (12 automated tests passing).
+Validation status: see [docs/VALIDATION.md](docs/VALIDATION.md) (19 automated tests passing).
 
 ### Local `.app` bundle
 
@@ -68,7 +70,7 @@ Create the app-specific password at [appleid.apple.com](https://appleid.apple.co
 ./scripts/release-app.sh
 ```
 
-Output: `dist/Eyeball-1.0.0-macos.zip`
+Output: `dist/Eyeball-1.1.0-macos.zip`
 
 ## Keyboard shortcuts
 
@@ -79,6 +81,8 @@ Output: `dist/Eyeball-1.0.0-macos.zip`
 | `Cmd+Up` | Go to parent folder |
 | `Cmd+R` | Rescan current location |
 | `Space` | Quick Look selected item |
+| `Return` | Open selected folder |
+| `Cmd+Delete` | Move selection to Trash |
 
 ## Full Disk Access
 

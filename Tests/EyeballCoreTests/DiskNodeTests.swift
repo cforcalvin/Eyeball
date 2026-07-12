@@ -28,3 +28,39 @@ import Testing
     let crumbs = DiskNode.breadcrumb(from: root, to: grandchild)
     #expect(crumbs.map(\.name) == ["root", "a", "b"])
 }
+
+@Test func diskNodeRemovingPrunesPathsAndResizesAncestors() {
+    let fileA = DiskNode(path: "/root/a", name: "a", isDirectory: false, size: 40)
+    let fileB = DiskNode(path: "/root/b", name: "b", isDirectory: false, size: 60)
+    let nested = DiskNode(path: "/root/dir/nested", name: "nested", isDirectory: false, size: 25)
+    let dir = DiskNode(path: "/root/dir", name: "dir", isDirectory: true, size: 25, children: [nested])
+    let root = DiskNode(
+        path: "/root",
+        name: "root",
+        isDirectory: true,
+        size: 125,
+        children: [fileA, fileB, dir]
+    )
+
+    let pruned = root.removing(paths: ["/root/a", "/root/dir"])
+    #expect(pruned != nil)
+    #expect(pruned?.children.map(\.name) == ["b"])
+    #expect(pruned?.size == 60)
+    #expect(pruned?.id == root.id)
+}
+
+@Test func diskNodeRemovingSelfReturnsNil() {
+    let root = DiskNode(path: "/root", name: "root", isDirectory: true, size: 10)
+    #expect(root.removing(paths: ["/root"]) == nil)
+}
+
+@Test func diskNodeRemovingDescendantViaParentPrefix() {
+    let nested = DiskNode(path: "/root/dir/nested", name: "nested", isDirectory: false, size: 25)
+    let dir = DiskNode(path: "/root/dir", name: "dir", isDirectory: true, size: 25, children: [nested])
+    let root = DiskNode(path: "/root", name: "root", isDirectory: true, size: 25, children: [dir])
+
+    // Nested path itself is under a deleted parent — whole branch gone when parent removed.
+    let pruned = root.removing(paths: ["/root/dir"])
+    #expect(pruned?.children.isEmpty == true)
+    #expect(pruned?.size == 0)
+}

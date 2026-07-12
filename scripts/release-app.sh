@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DIST="$ROOT/dist"
 APP="$DIST/Eyeball.app"
-VERSION="1.0.0"
+VERSION="1.1.0"
 ZIP="$DIST/Eyeball-${VERSION}-macos.zip"
 ENTITLEMENTS="$ROOT/Eyeball.entitlements"
 NOTARY_PROFILE="${NOTARY_KEYCHAIN_PROFILE:-Eyeball-notary}"
