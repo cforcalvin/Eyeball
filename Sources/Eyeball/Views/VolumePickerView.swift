@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import AppKit
 import EyeballCore
 import SwiftUI
@@ -7,6 +9,7 @@ struct VolumePickerView: View {
     @Environment(\.dismiss) private var dismiss
 
     private let targets = VolumeDiscovery.defaultTargets()
+    @State private var spaceBreakdown: LocationSpaceBreakdown?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -16,6 +19,18 @@ struct VolumePickerView: View {
 
             Text("Scan home folders or mounted volumes to see what's using disk space.")
                 .foregroundStyle(.secondary)
+
+            LocationSpaceBar(
+                breakdown: spaceBreakdown,
+                onSelect: { kind in startScan(for: kind) },
+                onSelectVolume: { volume in
+                    viewModel.startScan(
+                        path: volume.path,
+                        name: volume.name
+                    )
+                    dismiss()
+                }
+            )
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
                 ForEach(targets) { target in
@@ -51,7 +66,18 @@ struct VolumePickerView: View {
             }
         }
         .padding(24)
-        .frame(width: 520)
+        .frame(width: 560)
+        .task {
+            for await breakdown in LocationSpaceProbe.updates() {
+                spaceBreakdown = breakdown
+            }
+        }
+    }
+
+    private func startScan(for kind: LocationSpaceSegmentKind) {
+        guard let target = kind.scanTarget() else { return }
+        viewModel.startScan(target: target)
+        dismiss()
     }
 
     private func icon(for target: ScanTarget) -> String {
